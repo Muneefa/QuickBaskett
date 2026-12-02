@@ -94,9 +94,16 @@ public sealed class OrderService(
         await uow.ExecuteInTransactionAsync(async token =>
         {
             var order = await orders.GetForUserAsync(orderId, userId, token) ?? throw new NotFoundException("Order not found.");
-            if (order.Status != OrderStatus.PendingPayment)
-                throw new ConflictException("Only unpaid orders can be cancelled here. Contact support for paid orders.");
-            await CancelAsync(order, "Cancelled by customer before payment.", token);
+            var canCancel = order.Status == OrderStatus.PendingPayment;
+            if (!canCancel && order.Status == OrderStatus.Confirmed)
+            {
+                var attempts = await payments.ListForOrderAsync(order.Id, token);
+                canCancel = attempts.Any(p => p.Method == PaymentMethod.CashOnDelivery && p.Status == PaymentStatus.Pending)
+                    && !attempts.Any(p => p.Status is PaymentStatus.Captured or PaymentStatus.PartiallyRefunded or PaymentStatus.Refunded);
+            }
+            if (!canCancel)
+                throw new ConflictException("Only unpaid orders, including confirmed cash-on-delivery orders, can be cancelled here. Contact support for paid orders.");
+            await CancelAsync(order, "Cancelled by customer.", token);
             return 0;
         }, ct);
         return await GetMineAsync(userId, orderId, ct);

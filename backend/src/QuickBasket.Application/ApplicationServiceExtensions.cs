@@ -19,6 +19,8 @@ public static class ApplicationServiceExtensions
         services.AddScoped<ICartService, CartService>();
         services.AddScoped<IAddressService, AddressService>();
         services.AddScoped<IOrderService, OrderService>();
+        services.AddScoped<IAssistantService, AssistantService>();
+        services.AddScoped<IAssistantToolExecutor, AssistantToolExecutor>();
         services.AddScoped<IPaymentService, PaymentService>();
         services.AddScoped<IPaymentWebhookService, PaymentWebhookService>();
         services.AddScoped<IRefundService, RefundService>();

@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using QuickBasket.Api.Extensions;
 using QuickBasket.Application.Abstractions.Repositories;
 using QuickBasket.Application.Abstractions.Services;
 using QuickBasket.Payments.Abstractions;
@@ -15,19 +16,18 @@ namespace QuickBasket.Api.Controllers;
 /// </summary>
 [ApiController]
 [Route("api/dev/mock-payments")]
-[AllowAnonymous]
 public sealed class DevMockPaymentsController(
     IWebHostEnvironment env, IPaymentProvider provider, IPaymentRepository payments, IPaymentWebhookService webhooks) : ControllerBase
 {
     private MockPaymentProvider? Mock => env.IsDevelopment() ? provider as MockPaymentProvider : null;
 
-    /// <summary>Pretend the customer paid (success=true) or the payment failed (success=false) for one of OUR payments.</summary>
-    [HttpPost("{paymentId:guid}/simulate")]
+    /// <summary>Pretend the customer paid (success=true) or the payment failed (success=false) for their own payment.</summary>
+    [HttpPost("{paymentId:guid}/simulate"), Authorize(Policy = "Customer")]
     public async Task<IActionResult> Simulate(Guid paymentId, [FromQuery] bool success = true, CancellationToken ct = default)
     {
         if (Mock is not { } mock) return NotFound();
         var payment = await payments.GetByIdAsync(paymentId, ct);
-        if (payment is null) return NotFound(new { error = "Payment not found." });
+        if (payment is null || payment.UserId != User.GetUserId()) return NotFound(new { error = "Payment not found." });
 
         var paise = Money.ToPaise(payment.Amount);
         GatewayPayment gp;
@@ -62,7 +62,7 @@ public sealed class DevMockPaymentsController(
     }
 
     /// <summary>Pretend the gateway finished a pending refund.</summary>
-    [HttpPost("refunds/{refundId:guid}/process")]
+    [HttpPost("refunds/{refundId:guid}/process"), Authorize(Policy = "Admin")]
     public async Task<IActionResult> ProcessRefund(Guid refundId, CancellationToken ct = default)
     {
         if (Mock is not { } mock) return NotFound();

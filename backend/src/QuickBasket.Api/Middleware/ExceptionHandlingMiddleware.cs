@@ -25,6 +25,7 @@ public sealed class ExceptionHandlingMiddleware(RequestDelegate next, ILogger<Ex
             ForbiddenException => (403, "Forbidden", true),
             UnauthorizedAppException => (401, "Unauthorized", true),
             PaymentMismatchException => (409, "Payment mismatch", true),
+            AssistantUnavailableException => (503, "Assistant unavailable", true),
             PaymentGatewayException => (502, "Payment gateway error", false),
             PaymentConfigurationException => (503, "Payments are not available", false),
             _ => (500, "Unexpected error", false)

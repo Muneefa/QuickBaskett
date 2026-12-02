@@ -5,8 +5,10 @@ using Microsoft.AspNetCore.OpenApi;
 using QuickBasket.Api.Extensions;
 using Microsoft.IdentityModel.Tokens;
 using QuickBasket.Api.Middleware;
+using QuickBasket.Api.Services;
 using QuickBasket.Application;
 using QuickBasket.Infrastructure;
+using QuickBasket.Infrastructure.Assistant;
 using QuickBasket.Infrastructure.Auth;
 using QuickBasket.Infrastructure.Persistence;
 using QuickBasket.Payments;
@@ -21,6 +23,11 @@ config.AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: tru
 builder.Services.AddApplication(config);
 builder.Services.AddInfrastructure(config);
 builder.Services.AddPaymentModule(config); // Payments:Provider = Mock | Razorpay
+builder.Services.AddAssistantInfrastructure(config);
+var assistantDailyCap = config.GetValue<int>("Assistant:DailyMessageCap");
+if (assistantDailyCap < 1)
+    throw new InvalidOperationException("Assistant:DailyMessageCap must be greater than zero.");
+builder.Services.AddSingleton(new AssistantDailyQuota(assistantDailyCap));
 
 // ---- Authentication & authorization ----
 var jwt = config.GetSection(JwtOptions.SectionName).Get<JwtOptions>() ?? new JwtOptions();
@@ -65,6 +72,19 @@ builder.Services.AddRateLimiter(o =>
     o.AddPolicy("payments", ctx => RateLimitPartition.GetFixedWindowLimiter(
         ctx.User.FindFirst("sub")?.Value ?? ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 30, Window = TimeSpan.FromMinutes(1) }));
+    o.AddPolicy("assistant", ctx => RateLimitPartition.GetFixedWindowLimiter(
+        ctx.User.FindFirst("sub")?.Value ?? ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 20, Window = TimeSpan.FromMinutes(1) }));
+    o.OnRejected = async (context, ct) =>
+    {
+        context.HttpContext.Response.ContentType = "application/problem+json";
+        await context.HttpContext.Response.WriteAsJsonAsync(new Microsoft.AspNetCore.Mvc.ProblemDetails
+        {
+            Status = StatusCodes.Status429TooManyRequests,
+            Title = "Too many requests",
+            Detail = "Please wait a moment before trying again."
+        }, ct);
+    };
 });
 
 builder.Services.AddControllers().AddJsonOptions(o =>

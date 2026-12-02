@@ -1,3 +1,24 @@
-// The shopping assistant is scripted and runs in the browser (see utils/assistantLogic.ts).
-// There is no assistant API yet. When one is added it may only suggest products and must never call payment endpoints.
-export { suggest, PROMPTS } from "@/utils/assistantLogic";
+import { api } from "./apiClient";
+import type { Product } from "@/types/catalog";
+
+export interface AssistantHistoryMessage {
+  role: "user" | "assistant";
+  text: string;
+}
+
+export interface AssistantChatRequest {
+  messages: AssistantHistoryMessage[];
+}
+
+export interface AssistantChatResponse {
+  reply?: string;
+  message?: string;
+  response?: string;
+  products?: Product[];
+  recommendedProducts?: Product[];
+}
+
+export const assistantService = {
+  chat: (request: AssistantChatRequest) =>
+    api<AssistantChatResponse>("/api/assistant/chat", { method: "POST", body: request }),
+};
