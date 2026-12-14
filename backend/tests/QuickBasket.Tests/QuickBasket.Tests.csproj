@@ -12,5 +12,6 @@
     <ProjectReference Include="..\..\src\QuickBasket.Domain\QuickBasket.Domain.csproj" />
     <ProjectReference Include="..\..\src\QuickBasket.Payments\QuickBasket.Payments.csproj" />
     <ProjectReference Include="..\..\src\QuickBasket.Application\QuickBasket.Application.csproj" />
+    <ProjectReference Include="..\..\src\QuickBasket.Infrastructure\QuickBasket.Infrastructure.csproj" />
   </ItemGroup>
 </Project>

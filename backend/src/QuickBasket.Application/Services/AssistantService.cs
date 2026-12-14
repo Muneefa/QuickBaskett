@@ -29,6 +29,13 @@ public sealed class AssistantService(
             messages.Add(new LlmMessage(message.Role, message.Text));
         }
 
+        var latestOrderRequest = messages.LastOrDefault(m => m.Role == "user")?.Text;
+        if (IsLatestOrderRequest(latestOrderRequest))
+        {
+            var result = await tools.ExecuteAsync(userId, "get_my_orders", JsonSerializer.SerializeToElement(new { limit = 1 }), ct);
+            return new AssistantChatResponse(FormatLatestOrder(result.Content), []);
+        }
+
         var suggested = new Dictionary<Guid, ProductDto>();
         for (var round = 0; round < MaxToolRounds; round++)
         {
@@ -55,6 +62,59 @@ public sealed class AssistantService(
 
         logger.LogWarning("Assistant stopped after reaching the {ToolRounds} tool-round limit", MaxToolRounds);
         return new AssistantChatResponse(MaxRoundsReply, suggested.Values.Take(8).ToList());
+    }
+
+    private static bool IsLatestOrderRequest(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return false;
+        var lower = text.ToLowerInvariant();
+        return lower.Contains("order", StringComparison.Ordinal)
+            && (lower.Contains("last", StringComparison.Ordinal)
+                || lower.Contains("latest", StringComparison.Ordinal)
+                || lower.Contains("most recent", StringComparison.Ordinal));
+    }
+
+    private static string FormatLatestOrder(string content)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(content);
+            if (document.RootElement.ValueKind != JsonValueKind.Array || document.RootElement.GetArrayLength() == 0)
+                return "You don't have any orders yet.";
+
+            var order = document.RootElement[0];
+            var number = order.GetProperty("orderNumber").GetString() ?? "Unknown";
+            var status = order.GetProperty("status").GetString() ?? "Unknown";
+            var total = order.GetProperty("total").GetDecimal();
+
+            var paymentText = "";
+            if (order.TryGetProperty("latestPaymentStatus", out var payment) && payment.ValueKind != JsonValueKind.Null)
+                paymentText = $" Payment status: {payment.GetString()}.";
+
+            var itemLines = new List<string>();
+            if (order.TryGetProperty("items", out var items) && items.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var item in items.EnumerateArray())
+                {
+                    var name = item.GetProperty("productName").GetString() ?? "Item";
+                    var quantity = item.GetProperty("quantity").GetInt32();
+                    var unit = item.TryGetProperty("unit", out var unitElement) ? unitElement.GetString() : null;
+                    var lineTotal = item.GetProperty("lineTotal").GetDecimal();
+                    var unitText = string.IsNullOrWhiteSpace(unit) ? "" : $" ({unit})";
+                    itemLines.Add($"{name}{unitText} x {quantity} - INR {lineTotal:0.00}");
+                }
+            }
+
+            var itemsText = itemLines.Count == 0
+                ? " Item details are not available."
+                : " Items ordered: " + string.Join("; ", itemLines) + ".";
+
+            return $"Your latest order is {number}. Status: {status}. Total: INR {total:0.00}.{paymentText}{itemsText}";
+        }
+        catch (JsonException)
+        {
+            return "I couldn't read the latest order details.";
+        }
     }
 
     private static string NonEmptyReply(string? text) =>

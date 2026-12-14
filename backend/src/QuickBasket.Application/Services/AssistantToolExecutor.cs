@@ -21,6 +21,7 @@ public sealed class AssistantToolExecutor(
     [
         Definition("search_products", "Search active, in-stock QuickBasket products by name, optional maximum price and category.", "{\"type\":\"object\",\"properties\":{\"query\":{\"type\":\"string\"},\"maxPrice\":{\"type\":\"number\"},\"categoryName\":{\"type\":\"string\"}},\"required\":[\"query\"],\"additionalProperties\":false}"),
         Definition("get_my_orders", "List the signed-in customer's recent orders, with a limit from 1 to 5.", "{\"type\":\"object\",\"properties\":{\"limit\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":5}},\"required\":[\"limit\"],\"additionalProperties\":false}"),
+        Definition("get_my_cart", "View items and totals in the signed-in customer's cart. Takes no arguments.", "{\"type\":\"object\",\"properties\":{},\"required\":[],\"additionalProperties\":false}"),
         Definition("get_order_status", "Get status for an order number belonging to the signed-in customer.", "{\"type\":\"object\",\"properties\":{\"orderNumber\":{\"type\":\"string\"}},\"required\":[\"orderNumber\"],\"additionalProperties\":false}"),
         Definition("add_to_cart", "Add 1 to 20 units of an active product to the signed-in customer's cart.", "{\"type\":\"object\",\"properties\":{\"productId\":{\"type\":\"string\",\"format\":\"uuid\"},\"quantity\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":20}},\"required\":[\"productId\",\"quantity\"],\"additionalProperties\":false}"),
         Definition("get_shop_info", "Read the shop's delivery, refund, opening-hours and support information. Provide a topic.", "{\"type\":\"object\",\"properties\":{\"topic\":{\"type\":\"string\"}},\"required\":[\"topic\"],\"additionalProperties\":false}")
@@ -32,6 +33,7 @@ public sealed class AssistantToolExecutor(
         {
             "search_products" => ["query", "maxPrice", "categoryName"],
             "get_my_orders" => ["limit"],
+            "get_my_cart" => [],
             "get_order_status" => ["orderNumber"],
             "add_to_cart" => ["productId", "quantity"],
             "get_shop_info" => ["topic"],
@@ -44,6 +46,7 @@ public sealed class AssistantToolExecutor(
             {
                 "search_products" => await SearchProductsAsync(arguments, ct),
                 "get_my_orders" => await GetMyOrdersAsync(userId, arguments, ct),
+                "get_my_cart" => await GetMyCartAsync(userId, ct),
                 "get_order_status" => await GetOrderStatusAsync(userId, arguments, ct),
                 "add_to_cart" => await AddToCartAsync(userId, arguments, ct),
                 "get_shop_info" => await GetShopInfoAsync(arguments, ct),
@@ -79,6 +82,28 @@ public sealed class AssistantToolExecutor(
         return new AssistantToolResult(JsonSerializer.Serialize(new { products = result }), suggestions);
     }
 
+    private async Task<AssistantToolResult> GetMyCartAsync(Guid userId, CancellationToken ct)
+    {
+        var cartResult = await cart.GetAsync(userId, ct);
+        var result = new
+        {
+            items = cartResult.Items.Select(item => new
+            {
+                productId = item.ProductId,
+                name = item.Name,
+                unit = item.Unit,
+                quantity = item.Quantity,
+                unitPrice = item.UnitPrice,
+                lineTotal = item.LineTotal
+            }),
+            subtotal = cartResult.Subtotal,
+            deliveryFee = cartResult.DeliveryFee,
+            total = cartResult.Total,
+            currency = cartResult.Currency
+        };
+        return new AssistantToolResult(JsonSerializer.Serialize(result));
+    }
+
     private async Task<AssistantToolResult> GetMyOrdersAsync(Guid userId, JsonElement args, CancellationToken ct)
     {
         var limit = RequiredInt(args, "limit");
@@ -90,7 +115,15 @@ public sealed class AssistantToolExecutor(
             status = o.Status.ToString(),
             total = o.TotalAmount,
             createdAt = o.CreatedAtUtc,
-            latestPaymentStatus = o.Payments.OrderByDescending(p => p.CreatedAtUtc).Select(p => p.Status.ToString()).FirstOrDefault()
+            latestPaymentStatus = o.Payments.OrderByDescending(p => p.CreatedAtUtc).Select(p => p.Status.ToString()).FirstOrDefault(),
+            items = o.Items.Select(i => new
+            {
+                productName = i.ProductName,
+                unit = i.Unit,
+                quantity = i.Quantity,
+                unitPrice = i.UnitPrice,
+                lineTotal = i.LineTotal
+            })
         });
         return new AssistantToolResult(JsonSerializer.Serialize(result));
     }
@@ -134,7 +167,6 @@ public sealed class AssistantToolExecutor(
     private static void ValidateObject(JsonElement args, IReadOnlyCollection<string> allowed)
     {
         if (args.ValueKind != JsonValueKind.Object) throw new ValidationException("Tool arguments must be a JSON object.");
-        if (allowed.Count == 0) throw new ValidationException("Unknown assistant tool.");
         foreach (var property in args.EnumerateObject())
             if (!allowed.Contains(property.Name, StringComparer.Ordinal))
                 throw new ValidationException($"Unexpected tool argument '{property.Name}'.");

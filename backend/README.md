@@ -55,7 +55,7 @@ dotnet run --project src/QuickBasket.Api     # https://localhost:7080
 dotnet test
 ```
 
-**2. Swagger UI (interactive, Development only)**: open `https://localhost:7080/swagger`.
+**2. Swagger UI (interactive, Development only)**: open `https://localhost:7080/` (redirects to `/swagger`) or go directly to `https://localhost:7080/swagger`.
 Register a customer with `POST /api/auth/register`, then log in with `POST /api/auth/login`. Copy `accessToken`, click **Authorize**, and paste it (without the word `Bearer`) to call customer endpoints. The seeded admin login (`admin@quickbasket.local` / `DevAdmin#12345`) is for admin-only endpoints. The raw document is at `/openapi/v1.json`.
 
 **3. Full flow without a payment gateway**: `requests/quickbasket.http` runs register, cart, checkout, payment, refund and role checks in order

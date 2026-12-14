@@ -11,11 +11,8 @@ export interface AssistantChatRequest {
 }
 
 export interface AssistantChatResponse {
-  reply?: string;
-  message?: string;
-  response?: string;
-  products?: Product[];
-  recommendedProducts?: Product[];
+  reply: string;
+  products: Product[];
 }
 
 export const assistantService = {

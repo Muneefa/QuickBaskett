@@ -98,6 +98,7 @@ var app = builder.Build();
 app.UseMiddleware<ExceptionHandlingMiddleware>();
 if (app.Environment.IsDevelopment())
 {
+    app.MapGet("/", () => Results.Redirect("/swagger"));
     app.MapOpenApi();                       // /openapi/v1.json
     app.UseSwaggerUI(o =>                   // /swagger  (interactive page over the same document)
     {

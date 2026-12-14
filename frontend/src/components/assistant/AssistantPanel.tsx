@@ -61,9 +61,14 @@ export function AssistantPanel({ products }: { products: Product[] }) {
       const response = await assistantService.chat({
         messages: [...history.slice(-19), { role: "user", text: message }],
       });
-      const reply = response.reply || response.message || response.response || "Here are a few items that may help.";
-      const suggestions = response.products ?? response.recommendedProducts ?? [];
-      setMsgs(current => [...current, { id: nextId.current++, role: "bot", text: reply, products: suggestions }]);
+      const list = suggest(message, products);
+      setMsgs(current => [...current, {
+        id: nextId.current++,
+        role: "bot",
+        text: response.reply,
+        products: response.products,
+        list: list ?? undefined,
+      }]);
     } catch (error) {
       if (error instanceof ApiError && error.status === 0) {
         const list = suggest(message, products);
